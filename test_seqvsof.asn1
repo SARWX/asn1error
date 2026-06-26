@@ -1,0 +1,21 @@
+-- Минимальный тест: SEQUENCE OF с OPTIONAL полем после CHOICE
+
+MyList ::= SEQUENCE OF MyElement
+
+MyElement ::= SEQUENCE {
+	value		INTEGER ({ test_note_int }),
+	time		Time ({ test_note_time }),
+	extra		Extensions OPTIONAL
+	}
+
+Time ::= CHOICE {
+	utcTime		UTCTime,
+	generalTime	GeneralizedTime
+}
+
+Extensions ::= SEQUENCE OF Extension
+
+Extension ::= SEQUENCE {
+	oid		OBJECT IDENTIFIER ({ test_note_oid }),
+	data		OCTET STRING
+}
