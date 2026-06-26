@@ -1424,7 +1424,7 @@ static void render_out_of_line_list(FILE *out)
 			render_opcode(out, "_jump_target(%u),\n", entry);
 			break;
 		case TYPE_REF:
-			/* Out-of-line TYPE_REF: рендерим тело типа */
+			/* Out-of-line TYPE_REF: рендерим тело типа (action уже внутри) */
 			render_element(out, e->type->type->element, NULL);
 			break;
 		default:
@@ -1489,13 +1489,26 @@ static void render_element(FILE *out, struct element *e, struct element *tag)
 		goto dont_render_tag;
 
 	case TYPE_REF:
-		if (outofline) {
-			/* Для out-of-line TYPE_REF генерируем MATCH_JUMP_OR_SKIP */
+		if (outofline && e->type_def && e->type_def->element &&
+		    (e->type_def->element->compound == SEQUENCE ||
+		     e->type_def->element->compound == SET ||
+		     e->type_def->element->compound == SEQUENCE_OF ||
+		     e->type_def->element->compound == SET_OF)) {
+			/*
+			 * Составной OPTIONAL: нужен прыжок, чтобы
+			 * закрывающий END_SEQ родительской SEQUENCE
+			 * не был пропущен.
+			 */
 			render_opcode(out, "ASN1_OP_%sMATCH%s%s,",
 				      cond, "_JUMP",
 				      skippable ? "_OR_SKIP" : "");
 			break;
 		}
+		/*
+		 * Простой OPTIONAL или безусловный элемент:
+		 * оставляем инлайн-рендеринг.
+		 */
+		/* fall through */
 		if (e->class == ASN1_UNIV && e->method == ASN1_PRIM && e->tag == 0)
 			goto dont_render_tag;
 	default:
@@ -1511,13 +1524,8 @@ static void render_element(FILE *out, struct element *e, struct element *tag)
 	render_more(out, "\n");
 
 	/* Render the tag */
-	if (!tag || !(tag->flags & ELEMENT_TAG_SPECIFIED)) {
-		if (e->compound == TYPE_REF && outofline && 
-		    e->type_def && e->type_def->element)
-			tag = e->type_def->element;
-		else
-			tag = e;
-	}
+	if (!tag || !(tag->flags & ELEMENT_TAG_SPECIFIED))
+		tag = e;
 
 	if (tag->class == ASN1_UNIV &&
 	    tag->tag != 14 &&
@@ -1538,8 +1546,12 @@ dont_render_tag:
 	/* Deal with compound types */
 	switch (e->compound) {
 	case TYPE_REF:
-		if (outofline) {
-			/* OPTIONAL TYPE_REF рендерится как прыжок на out-of-line блок */
+		if (outofline && e->type_def && e->type_def->element &&
+		    (e->type_def->element->compound == SEQUENCE ||
+		     e->type_def->element->compound == SET ||
+		     e->type_def->element->compound == SEQUENCE_OF ||
+		     e->type_def->element->compound == SET_OF)) {
+			/* OPTIONAL составной TYPE_REF -> прыжок на out-of-line блок */
 			render_opcode(out, "_jump_target(%u),", e->entry_index);
 			if (e->type_def && e->type_def->name)
 				render_more(out, "\t\t// --> %s",
